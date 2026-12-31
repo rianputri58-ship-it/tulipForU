@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tulip Bouquet</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #050505;
+      overflow: hidden;
+      font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+      color: #d8d8d8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 25% 15%, rgba(255, 176, 104, 0.14), transparent 55%), #050505;
+    }
+    canvas {
+      display: block;
+      max-width: 100vw;
+      max-height: 100vh;
+      aspect-ratio: 9 / 16;
+      background: #050505;
+    }
+    #hud {
+      position: fixed;
+      left: 20px;
+      bottom: 20px;
+      font-size: 13px;
+      line-height: 1.45;
+      color: rgba(215, 215, 215, 0.92);
+      pointer-events: none;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+    }
+    #hud .dim { color: rgba(165, 165, 165, 0.85); }
+    #music-btn {
+      position: fixed;
+      right: 18px;
+      bottom: 20px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 190, 190, 0.35);
+      background: rgba(20, 16, 18, 0.75);
+      color: #f6d7dc;
+      font-family: inherit;
+      font-size: 12px;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      -webkit-tap-highlight-color: transparent;
+    }
+    #music-btn:active { transform: scale(0.96); }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="canvas" width="540" height="960"></canvas>
+  </div>
+
+  <div id="hud">
+    <div>nih bunga nya buat lu</div>
+    <div class="dim">btw lu masih ada rasa ga sm gua</div>
+    <div class="dim">wkwkwkwk candaaa</div>
+  </div>
+
+  <button id="music-btn" type="button">Putar Lagu</button>
+  <audio id="bgm" src="about_you.mp3" loop preload="auto"></audio>
+
+  <script>
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const W = canvas.width;
+    const H = canvas.height;
+
+    const bgm = document.getElementById("bgm");
+    const musicBtn = document.getElementById("music-btn");
+    bgm.volume = 0.6;
+
+    function toggleMusic() {
+      if (bgm.paused) {
+        bgm.play().then(() => {
+          musicBtn.textContent = "Pause Lagu";
+        }).catch(() => {});
+      } else {
+        bgm.pause();
+        musicBtn.textContent = "Putar Lagu";
+      }
+    }
+    musicBtn.addEventListener("click", toggleMusic);
+    window.addEventListener("pointerdown", function firstTap() {
+      if (bgm.paused) {
+        bgm.play().then(() => {
+          musicBtn.textContent = "Pause Lagu";
+        }).catch(() => {});
+      }
+      window.removeEventListener("pointerdown", firstTap);
+    }, { once: true });
+
+    const TULIPS = [
+      [0.05, -1.05], [-1.00, -0.85], [0.98, -0.72], [-1.60, -0.15],
+      [1.55, -0.15], [-0.52, -0.20], [0.55, -0.15], [-1.12, 0.62],
+      [1.08, 0.66], [0.08, 0.62], [-0.45, 1.25], [0.62, 1.30]
+    ];
+
+    const TOKENS = {
+      tulip: "tulip{}bloom()",
+      stem: "stem()",
+      leaf: "leaf()",
+      blossom: "*o@*",
+      paper: "paper[]=",
+      ribbon: "ribbon[]",
+      petal: "petal"
+    };
+
+    const points = [];
+    const rng = (seed) => {
+      let s = seed >>> 0;
+      return () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+    };
+    const rand = rng(7);
+
+    function addPt(x, y, z, r, g, b, kind, phase = 0, bend = 0) {
+      points.push({ x, y, z, r, g, b, kind, phase, bend });
+    }
+
+    function domeHeight(x, z) {
+      return 1.55 - 0.24 * x * x - 0.62 * z;
+    }
+
+    function mix(c1, c2, t) {
+      t = Math.max(0, Math.min(1, t));
+      return [
+        c1[0] + (c2[0] - c1[0]) * t,
+        c1[1] + (c2[1] - c1[1]) * t,
+        c1[2] + (c2[2] - c1[2]) * t
+      ];
+    }
+
+    // 1. Kertas buket
+    for (let layer = 0; layer < 2; layer++) {
+      for (let i = 0; i < 84; i++) {
+        const a = -Math.PI + (i / 84) * Math.PI * 2;
+        const side = Math.abs(a) / Math.PI;
+        for (let j = 0; j < 34; j++) {
+          const s = j / 33;
+          const wedge = Math.abs((((a / (Math.PI * 2)) * (layer ? 7 : 5) + 0.3) % 1 + 1) % 1 * 2 - 1);
+          const limit = 0.36 + 0.48 * side + 0.10 * Math.pow(side, 2);
+          const q = s * (limit + 0.10 * wedge * side - 0.05 * layer);
+          const fold = Math.sin(a * 9 + 1.4 * layer) + 0.5 * Math.sin(a * 16 + 2.0);
+          const r = 0.32 + 2.32 * Math.pow(q, 0.80) + 0.06 * fold * q;
+          const y = -2.3 + 4.9 * q;
+          const col = mix([145, 102, 70], [250, 228, 196], 0.55 + 0.22 * fold + 0.12 * s);
+          addPt(r * Math.sin(a), y, r * Math.cos(a), col[0], col[1], col[2], "paper", i * 0.1, 0);
+        }
+      }
+    }
+
+    for (let i = 0; i < 42; i++) {
+      const a = (i / 42) * Math.PI * 2;
+      if (Math.cos(a) <= -0.55) continue;
+      for (let j = 0; j < 18; j++) {
+        const s = j / 17;
+        const r = 0.30 + 0.65 * Math.sin((Math.PI / 2) * Math.pow(s, 0.8));
+        const col = mix([140, 96, 66], [244, 218, 184], 0.5 + 0.3 * s);
+        addPt(r * Math.sin(a), -2.3 - 1.75 * s, r * Math.cos(a), col[0], col[1], col[2], "paper", 0, 0);
+      }
+    }
+
+    // 2. Pita
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * Math.PI * 2;
+      for (let h = -2; h <= 2; h++) {
+        const col = mix([176, 78, 92], [255, 176, 180], 0.6 + 0.2 * Math.cos(h));
+        addPt(0.42 * Math.sin(a), -2.3 + h * 0.055, 0.42 * Math.cos(a), col[0], col[1], col[2], "ribbon", 0, 0);
+      }
+    }
+    for (const sign of [-1, 1]) {
+      for (let i = 0; i <= 42; i++) {
+        const t = i / 42;
+        const ang = t * Math.PI * 2;
+        const lx = sign * Math.sin(ang) * 0.95;
+        const ly = -2.28 + Math.sin(ang * 2) * 0.32;
+        const lz = 0.55 + Math.cos(ang) * 0.14;
+        for (let w = -2; w <= 2; w++) {
+          const col = mix([180, 82, 96], [255, 188, 192], 0.55 + 0.2 * Math.abs(w));
+          addPt(lx, ly + w * 0.045, lz, col[0], col[1], col[2], "ribbon", 0, 0);
+        }
+        const tx = sign * (0.18 + t * 0.85);
+        const ty = -2.3 - t * 1.95;
+        const tz = 0.52 + t * 0.35;
+        for (let w = -2; w <= 2; w++) {
+          const col = mix([176, 78, 92], [255, 176, 180], 0.5 + 0.3 * (1 - t));
+          addPt(tx + w * 0.042, ty, tz, col[0], col[1], col[2], "ribbon", 0, 0);
+        }
+      }
+    }
+
+    // 3. Tangkai & 12 Bunga Tulip
+    TULIPS.forEach(([tx, tz], idx) => {
+      const ty = domeHeight(tx, tz);
+      for (let i = 0; i <= 26; i++) {
+        const t = i / 26;
+        addPt(tx * t, -2.3 + (ty + 2.3) * t, tz * t, 108, 148, 68, "stem", idx, t * t);
+      }
+      for (let p = 0; p < 6; p++) {
+        const outer = p % 2 === 0;
+        const baseA = (p / 6) * Math.PI * 2 + rand() * 0.25;
+        for (let si = 0; si < 14; si++) {
+          const s = si / 13;
+          const r = (0.08 + 0.36 * Math.sin(s * Math.PI * 0.88)) * (outer ? 1.08 : 0.90);
+          for (let ui = -5; ui <= 5; ui++) {
+            const u = ui / 5;
+            const a = baseA + u * 0.58 * Math.sin(s * Math.PI * 0.8 + 0.15);
+            const px = tx + r * Math.cos(a);
+            const py = ty + s * 1.18;
+            const pz = tz + r * Math.sin(a);
+            let col = mix([206, 30, 86], [246, 112, 146], s * 0.7 + Math.abs(u) * 0.2);
+            if (s > 0.75) col = mix(col, [255, 230, 226], (s - 0.75) * 2.2);
+            if (s < 0.2) col = mix([244, 226, 170], col, s / 0.2);
+            addPt(px, py, pz, col[0], col[1], col[2], "tulip", idx * 0.5, 1.0);
+          }
+        }
+      }
+    });
+
+    // 4. Daun hijau
+    for (let k = 0; k < 20; k++) {
+      const a = k * 2.39996;
+      const reach = 0.8 + rand() * 0.9;
+      const ex = Math.sin(a) * reach;
+      const ez = Math.cos(a) * reach * 0.8;
+      const ey = domeHeight(ex, ez) - 0.2 - rand() * 0.4;
+      for (let i = 1; i <= 22; i++) {
+        const t = i / 22;
+        const w = Math.sin(t * Math.PI) * 0.18;
+        const col = mix([22, 56, 26], [116, 160, 66], t);
+        addPt(ex * t + Math.cos(a) * w, -2.3 + (ey + 2.3) * t, ez * t - Math.sin(a) * w, col[0], col[1], col[2], "leaf", k, t * t);
+        addPt(ex * t - Math.cos(a) * w, -2.3 + (ey + 2.3) * t, ez * t + Math.sin(a) * w, col[0], col[1], col[2], "leaf", k, t * t);
+      }
+    }
+
+    // 5. Bunga pengisi
+    const blossomPalette = [[255, 246, 224], [236, 150, 168], [188, 196, 134]];
+    for (let k = 0; k < 36; k++) {
+      const a = k * 2.39996;
+      const r = 1.8 * Math.sqrt((k + 0.5) / 36);
+      const bx = Math.sin(a) * r;
+      const bz = Math.cos(a) * r * 0.72;
+      const by = domeHeight(bx, bz) + 0.45 + rand() * 0.5;
+      const col = blossomPalette[k % blossomPalette.length];
+      for (let j = 0; j < 8; j++) {
+        addPt(
+          bx + (rand() - 0.5) * 0.45,
+          by + (rand() - 0.5) * 0.35,
+          bz + (rand() - 0.5) * 0.4,
+          col[0], col[1], col[2], "blossom", k, 1.0
+        );
+      }
+    }
+
+    const petals = Array.from({ length: 28 }, (_, i) => ({
+      x: (i % 2 === 0 ? 1 : -1) * (0.6 + rand() * 2.3),
+      y: -5.5 + rand() * 11,
+      z: i % 3 === 0 ? 2.6 : -2.6,
+      speed: 0.015 + rand() * 0.02,
+      sway: rand() * Math.PI * 2,
+      col: mix([246, 112, 146], [255, 230, 226], rand() * 0.6)
+    }));
+
+    const dusts = Array.from({ length: 60 }, () => ({
+      x: rand() * W,
+      y: rand() * H,
+      phase: rand() * Math.PI * 2,
+      ch: [".", "+", "*"][Math.floor(rand() * 3)]
+    }));
+
+    const CELL = 7;
+    const COLS = Math.ceil(W / CELL);
+    const ROWS = Math.ceil(H / CELL);
+    const zbuf = new Float32Array(COLS * ROWS);
+    const grid = new Array(COLS * ROWS);
+
+    let t = 0;
+    function render() {
+      ctx.fillStyle = "#050505";
+      ctx.fillRect(0, 0, W, H);
+
+      const sunGrad = ctx.createLinearGradient(0, 0, W * 0.9, H * 0.85);
+      sunGrad.addColorStop(0, "rgba(255, 176, 104, 0.16)");
+      sunGrad.addColorStop(0.5, "rgba(255, 176, 104, 0.04)");
+      sunGrad.addColorStop(1, "rgba(5, 5, 5, 0)");
+      ctx.fillStyle = sunGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      zbuf.fill(-9999);
+      grid.fill(null);
+
+      const yaw = (-22.77 + Math.sin(t * 0.5) * 16) * (Math.PI / 180);
+      const tilt = 18 * (Math.PI / 180);
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const cx = Math.cos(tilt), sx = Math.sin(tilt);
+      const focal = W * 2.85;
+      const camDist = 17;
+
+      const projectAndStore = (x, y, z, r, g, b, kind) => {
+        const rx = x * cy + z * sy;
+        const rz = -x * sy + z * cy;
+        const ry = y * cx - rz * sx;
+        const pz = y * sx + rz * cx;
+
+        const depth = camDist - pz;
+        const scale = focal / depth;
+        const sx2 = W / 2 + rx * scale;
+        const sy2 = H / 2 - (ry + 0.55) * scale;
+        const col = Math.floor(sx2 / CELL);
+        const row = Math.floor(sy2 / CELL);
+        if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return;
+        const idx = row * COLS + col;
+        if (pz > zbuf[idx]) {
+          zbuf[idx] = pz;
+          grid[idx] = { r, g, b, kind, depth };
+        }
+      };
+
+      for (let i = 0; i < points.length; i++) {
+        const p = points[i];
+        const swayX = p.bend * Math.sin(t * 1.1 + p.phase) * 0.09;
+        const swayZ = p.bend * Math.cos(t * 0.9 + p.phase) * 0.06;
+        projectAndStore(p.x + swayX, p.y, p.z + swayZ, p.r, p.g, p.b, p.kind);
+      }
+
+      for (const pt of petals) {
+        pt.y -= pt.speed;
+        if (pt.y < -5.8) pt.y = 5.8;
+        const px = pt.x + Math.sin(t * 1.2 + pt.sway) * 0.35;
+        projectAndStore(px, pt.y, pt.z, pt.col[0], pt.col[1], pt.col[2], "petal");
+      }
+
+      ctx.font = "bold 7px Consolas, 'Courier New', monospace";
+      ctx.textBaseline = "top";
+
+      for (let row = 0; row < ROWS; row++) {
+        for (let col = 0; col < COLS; col++) {
+          const cell = grid[row * COLS + col];
+          if (!cell) continue;
+          const token = TOKENS[cell.kind];
+          const ch = token[(col + 5 * row) % token.length];
+          const light = Math.max(0.45, Math.min(1.25, 1.35 - (cell.depth - 14.5) * 0.12));
+          const r = Math.min(255, Math.round(cell.r * light));
+          const g = Math.min(255, Math.round(cell.g * light));
+          const b = Math.min(255, Math.round(cell.b * light));
+
+          // Latar warna redup (efek CELL_FILL agar buket padat & menyatu)
+          ctx.fillStyle = `rgb(${Math.round(r * 0.50)},${Math.round(g * 0.50)},${Math.round(b * 0.50)})`;
+          ctx.fillRect(col * CELL, row * CELL, CELL, CELL);
+
+          // Huruf di atas latar
+          ctx.fillStyle = `rgb(${r},${g},${b})`;
+          ctx.fillText(ch, col * CELL, row * CELL);
+        }
+      }
+
+      ctx.font = "12px Consolas, monospace";
+      for (const d of dusts) {
+        const alpha = Math.pow(0.5 + 0.5 * Math.sin(t * 1.8 + d.phase), 2) * 0.75;
+        ctx.fillStyle = `rgba(255, 206, 130, ${alpha.toFixed(2)})`;
+        ctx.fillText(d.ch, d.x, d.y);
+      }
+
+      t += 0.03;
+      requestAnimationFrame(render);
+    }
+
+    render();
+  </script>
+</body>
+</html>
